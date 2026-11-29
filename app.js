@@ -1901,7 +1901,7 @@
           spacing: { before: 100, line: 240 },
           children: [
             new TextRun({ text: "ООО \"РТСТАНДАРТ\"", bold: true, size: 23, font: "Times New Roman" }),
-            new TextRun({ text: "г. Санкт-Петербург, наб. Обводного канала, д. 23, лит. Г", break: 1, size: 21, font: "Times New Roman" }),
+            new TextRun({ text: "191167, город Санкт-Петербург, наб. Обводного канала, д. 23 литера Г, помещ. 8-н", break: 1, size: 21, font: "Times New Roman" }),
             new TextRun({ text: "ИНН 7842228552", break: 1, size: 21, font: "Times New Roman" }),
             new TextRun({ text: "+7 (812) 983-44-33", break: 1, size: 21, font: "Times New Roman" })
           ]
