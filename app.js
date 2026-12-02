@@ -2103,7 +2103,7 @@
 
     const tableRows = [
       new TableRow({
-        tableHeader: true,
+        // Show column titles once, including when only the total moves to another page.
         cantSplit: true,
         children: [
           makeHeaderCell("№", 0),

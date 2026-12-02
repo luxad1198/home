@@ -123,6 +123,10 @@ def main():
             text += page.extract_text() or ""
 
         flat = re.sub(r"\s+", "", text)
+        # Count actual printed titles, not just the single DOM <thead>.
+        title = "Основныехарактеристикипредложенноготовара"
+        if flat.count(title) != 1:
+            raise AssertionError(f"{filename}: expected specification column titles exactly once")
         if key in ("ooo", "long", "conditions-ooo"):
             if re.sub(r"\s+", "", "+7 (981) 040-10-70") in flat:
                 raise AssertionError(f"{filename}: removed mobile contact is still in PDF")
