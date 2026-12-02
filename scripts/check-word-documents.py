@@ -181,6 +181,11 @@ def check(key):
     if len(spec_tables) != 1:
         raise AssertionError(f"{filename}: expected exactly one seven-column specification")
     spec_rows = spec_tables[0].findall("./" + W + "tr")
+    # Continuation pages must not repeat column titles, including a total-only page.
+    for row in spec_rows:
+        repeat = row.find("./" + W + "trPr/" + W + "tblHeader")
+        if repeat is not None and repeat.get(W + "val", "true") not in ("0", "false", "off"):
+            raise AssertionError(f"{filename}: specification header repeats on continuation pages")
     if len(spec_rows) != expected_rows:
         raise AssertionError(
             f"{filename}: expected exactly {expected_rows} specification rows, got {len(spec_rows)}"

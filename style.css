@@ -1224,7 +1224,8 @@ body.is-ip .stamp-box {
   }
 
   table.spec thead {
-    display: table-header-group !important;
+    /* Show column titles once, without repeating them on continuation pages. */
+    display: table-row-group !important;
   }
 
   /* The grand total belongs after all positions, not on every printed page. */
