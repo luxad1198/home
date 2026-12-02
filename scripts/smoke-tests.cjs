@@ -32,9 +32,9 @@ async function money(page, selector) {
   return amount(await page.locator(selector).innerText());
 }
 
-async function withCleanPage(check) {
+async function withCleanPage(check, contextOptions = {}) {
   // Каждая проверка получает новый профиль браузера и пустой localStorage.
-  const context = await browser.newContext({ locale: 'ru-RU' });
+  const context = await browser.newContext({ locale: 'ru-RU', ...contextOptions });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -216,6 +216,99 @@ test('storage: localStorage восстанавливает компанию, к�
     assert.equal(await page.locator('#tableBody .col-qty').inputValue(), '4');
     assert.equal(await money(page, '#grandTotal'), 170);
   });
+});
+
+for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
+  test('date: Автодата, ручная дата и возврат к сегодняшней для ' + company, async () => {
+    await withCleanPage(async page => {
+      await page.clock.install({ time: new Date('2026-12-31T12:00:00+03:00') });
+      await page.locator('#tableBody .col-name').fill('Сохранённое оборудование');
+      await page.locator('#tableBody .col-qty').fill('2');
+      await page.locator('#tableBody .col-price').fill('1200');
+      await page.evaluate(company => {
+        const key = 'rtstandard_calc_full_state_v2';
+        const state = JSON.parse(localStorage.getItem(key));
+        Object.assign(state, {
+          company, clientOoo: 'Заказчик', clientIp: 'Заказчик', kpNumOoo: '77', kpNumIp: '88',
+          docDateOoo: '20 ноября 2026 года', docDateIp: '«20» ноября 2026 года'
+        });
+        delete state.dateIsManual; // A draft from before automatic/manual dates were distinguished.
+        localStorage.setItem(key, JSON.stringify(state));
+      }, company);
+      await page.reload({ waitUntil: 'load' });
+      const field = page.locator(company === 'ooo' ? '#docDate' : '#docDateIp');
+      assert.equal(await field.inputValue(), company === 'ip' ? '«31» декабря 2026 года' : '31 декабря 2026 года');
+      assert.equal(await page.locator('#kpPrefix').textContent(), '12-31/');
+      assert.equal(await money(page, '#grandTotal'), 2400);
+
+      await field.fill('15 ноября 2026 года');
+      await page.locator('#tableBody .col-name').focus();
+      await page.clock.setFixedTime(new Date('2027-01-01T12:00:00+03:00'));
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      await page.reload({ waitUntil: 'load' });
+      assert.equal(await field.inputValue(), company === 'ip' ? '«15» ноября 2026 года' : '15 ноября 2026 года');
+      assert.equal(await page.locator('#kpPrefix').textContent(), '11-15/');
+      assert.equal(await page.locator('#companySelect').inputValue(), company);
+      assert.equal(await page.locator(company === 'ooo' ? '#clientBox' : '#clientBoxIp').inputValue(), 'Заказчик');
+      assert.equal(await page.locator(company === 'ooo' ? '#kpNumInput' : '#kpNumInputIp').inputValue(), company === 'ooo' ? '77' : '88');
+      assert.equal(await page.locator('#tableBody .col-name').inputValue(), 'Сохранённое оборудование');
+
+      for (const otherCompany of ['ooo', 'ip', 'ip-glazyrin']) {
+        await page.locator('#companySelect').selectOption(otherCompany);
+        assert.equal(await page.locator(otherCompany === 'ooo' ? '#docDate' : '#docDateIp').inputValue(),
+          otherCompany === 'ip' ? '«15» ноября 2026 года' : '15 ноября 2026 года');
+      }
+      await page.locator('#companySelect').selectOption(company);
+
+      await page.locator('#btnToday').click();
+      assert.equal(await field.inputValue(), company === 'ip' ? '«01» января 2027 года' : '01 января 2027 года');
+      assert.equal(await page.locator('#kpPrefix').textContent(), '01-01/');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('rtstandard_calc_full_state_v2')));
+      assert.equal(saved.dateIsManual, false);
+      assert.equal('docDateOoo' in saved || 'docDateIp' in saved, false, 'Automatic date must not become stale in storage');
+      await page.clock.setFixedTime(new Date('2027-01-02T12:00:00+03:00'));
+      await page.reload({ waitUntil: 'load' });
+      assert.equal(await field.inputValue(), company === 'ip' ? '«02» января 2027 года' : '02 января 2027 года');
+      assert.equal(await money(page, '#grandTotal'), 2400);
+    }, { timezoneId: 'Europe/Moscow' });
+  });
+}
+
+test('date: Смена дня, возврат к вкладке и печать обновляют только автоматическую дату', async () => {
+  await withCleanPage(async page => {
+    await page.clock.install({ time: new Date('2026-12-31T23:59:30+03:00') });
+    await page.reload({ waitUntil: 'load' });
+    await page.clock.fastForward(61000);
+    assert.equal(await page.locator('#docDate').inputValue(), '01 января 2027 года');
+    assert.equal(await page.locator('#kpPrefix').textContent(), '01-01/');
+    assert((await page.title()).endsWith('01-01-1'));
+    for (const [month, target, event] of [
+      ['02', 'window', 'focus'], ['03', 'document', 'visibilitychange'],
+      ['04', 'window', 'pageshow'], ['05', 'window', 'beforeprint']
+    ]) {
+      await page.clock.setFixedTime(new Date(`2027-${month}-01T12:00:00+03:00`));
+      await page.evaluate(({ target, event }) => (target === 'window' ? window : document).dispatchEvent(new Event(event)), { target, event });
+      assert.equal(await page.locator('#kpPrefix').textContent(), `${month}-01/`);
+    }
+    await page.locator('#docDate').fill('Согласованная дата');
+    await page.clock.setFixedTime(new Date('2027-05-02T12:00:00+03:00'));
+    await page.clock.fastForward(86400000);
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    assert.equal(await page.locator('#docDate').inputValue(), 'Согласованная дата');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#btnClearForm').click();
+    assert.equal(await page.locator('#docDate').inputValue(), '02 мая 2027 года');
+  }, { timezoneId: 'Europe/Moscow' });
+});
+
+test('date: Сегодня определяется по часовому поясу браузера', async () => {
+  for (const [timezoneId, expected] of [['Europe/Moscow', '01 января 2027 года'], ['America/Los_Angeles', '31 декабря 2026 года']]) {
+    await withCleanPage(async page => {
+      await page.clock.install({ time: new Date('2027-01-01T04:30:00Z') });
+      await page.reload({ waitUntil: 'load' });
+      assert.equal(await page.locator('#docDate').inputValue(), expected);
+    }, { timezoneId });
+  }
 });
 
 for (const company of ['ooo', 'ip', 'ip-glazyrin']) {

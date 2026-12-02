@@ -3,6 +3,8 @@
 
   const STORAGE_KEY = 'rtstandard_calc_full_state_v2';
   const BG_VISIBILITY_KEY = 'rtstandard_bg_hidden';
+  let documentDateIsManual = false;
+  let automaticDateDay = '';
   let currentMarginMode = 'rub';
   let currentFinMode = 'days';
   let pricingBasis = null;
@@ -1022,6 +1024,7 @@
   }
 
   function prepareForPrint() {
+    refreshAutomaticDate();
     if (document.activeElement?.classList.contains('col-price')) commitFixedPrice(document.activeElement);
     syncDocumentPresentation();
     // Preserve established print defaults without ever changing form data in
@@ -1070,10 +1073,9 @@
   }
 
   function onDateInput(input) {
+    documentDateIsManual = true;
     const isIp = isSoleProprietor();
-    if (!isIp) {
-      updatePrefixFromDateString(input.value);
-    }
+    updatePrefixFromDateString(input.value);
     const other = isIp ? document.getElementById('docDate') : document.getElementById('docDateIp');
     if (other) other.value = isIp ? unformatZakharovDate(input.value) : input.value;
     updateDocumentTitle();
@@ -1082,6 +1084,8 @@
 
   function setDateAndPrefixes() {
     const now = new Date();
+    documentDateIsManual = false;
+    automaticDateDay = now.toDateString();
     const monthNum = String(now.getMonth() + 1).padStart(2, '0');
     const dayNum = String(now.getDate()).padStart(2, '0');
     
@@ -1096,6 +1100,12 @@
     const dIp = document.getElementById('docDateIp');
     if (dIp) dIp.value = document.getElementById('companySelect')?.value === 'ip'
       ? formatZakharovDate(dStr) : dStr;
+  }
+
+  function refreshAutomaticDate() {
+    if (documentDateIsManual || automaticDateDay === new Date().toDateString()) return;
+    setDateAndPrefixes();
+    updateDocumentTitle();
   }
 
   // DOCX import: read only the main document, never comments, styling or HTML.
@@ -1557,8 +1567,9 @@
         company: currentCompany,
         kpNumOoo: document.getElementById('kpNumInput').value,
         kpNumIp: document.getElementById('kpNumInputIp').value,
-        docDateOoo: document.getElementById('docDate').value,
-        docDateIp: document.getElementById('docDateIp').value,
+        dateIsManual: documentDateIsManual,
+        docDateOoo: documentDateIsManual ? document.getElementById('docDate').value : undefined,
+        docDateIp: documentDateIsManual ? document.getElementById('docDateIp').value : undefined,
         clientOoo: document.getElementById('clientBox').value,
         clientIp: document.getElementById('clientBoxIp').value,
         condOoo: [
@@ -1625,8 +1636,14 @@
       }
       if (state.kpNumOoo) document.getElementById('kpNumInput').value = state.kpNumOoo;
       if (state.kpNumIp !== undefined) document.getElementById('kpNumInputIp').value = state.kpNumIp;
-      if (state.docDateOoo) document.getElementById('docDate').value = state.docDateOoo;
-      if (state.docDateIp) document.getElementById('docDateIp').value = state.docDateIp;
+      // Older drafts cached every date without recording whether it was edited.
+      // Only an explicit manual override may survive reopening the editor.
+      documentDateIsManual = state.dateIsManual === true
+        && typeof state.docDateOoo === 'string' && typeof state.docDateIp === 'string';
+      if (documentDateIsManual) {
+        document.getElementById('docDate').value = state.docDateOoo;
+        document.getElementById('docDateIp').value = state.docDateIp;
+      }
       if (state.clientOoo) document.getElementById('clientBox').value = state.clientOoo;
       if (state.clientIp) document.getElementById('clientBoxIp').value = state.clientIp;
 
@@ -1804,6 +1821,7 @@
   }
 
   async function exportToWord() {
+    refreshAutomaticDate();
     if (document.activeElement?.classList.contains('col-price')) commitFixedPrice(document.activeElement);
     if (!validateEquipment(true)) return;
     const docxLib = window.docx;
@@ -2458,6 +2476,11 @@
     });
     // Верхняя панель и кнопки
     document.getElementById('btnToggleCalc')?.addEventListener('click', toggleCalcPanel);
+    document.getElementById('btnToday')?.addEventListener('click', () => {
+      setDateAndPrefixes();
+      updateDocumentTitle();
+      saveState();
+    });
     document.getElementById('btnCloseCalc')?.addEventListener('click', toggleCalcPanel);
     document.getElementById('btnTogglePrices')?.addEventListener('click', togglePricePanel);
     document.getElementById('btnClosePrices')?.addEventListener('click', togglePricePanel);
@@ -2691,14 +2714,9 @@
     initPositionCount();
     initPageBreakGuidance();
     initBackgroundVisibility();
+    setDateAndPrefixes();
     loadState();
-    
-    const curDateStr = document.getElementById('docDate')?.value;
-    if (curDateStr) {
-      updatePrefixFromDateString(curDateStr);
-    } else {
-      setDateAndPrefixes();
-    }
+    if (documentDateIsManual) updatePrefixFromDateString(document.getElementById('docDate').value);
 
     onCompanyChange();
     initAutoResize();
@@ -2706,6 +2724,12 @@
     updatePriceColumnStatus();
     updateDocumentTitle();
     syncDocumentPresentation();
+    window.addEventListener('focus', refreshAutomaticDate);
+    window.addEventListener('pageshow', refreshAutomaticDate);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshAutomaticDate();
+    });
+    window.setInterval(refreshAutomaticDate, 60000);
   });
 
   window.addEventListener('load', () => {
