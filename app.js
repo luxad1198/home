@@ -4,7 +4,6 @@
   const STORAGE_KEY = 'rtstandard_calc_full_state_v2';
   const BG_VISIBILITY_KEY = 'rtstandard_bg_hidden';
   let documentDateIsManual = false;
-  let automaticDateDay = '';
   let currentMarginMode = 'rub';
   let currentFinMode = 'days';
   let pricingBasis = null;
@@ -690,6 +689,7 @@
   }
 
   function onCompanyChange() {
+    refreshAutomaticDate();
     const comp = document.getElementById('companySelect').value;
     if (renderedCompany && renderedCompany !== 'ooo') ipConditionsByCompany[renderedCompany] = captureIpConditions();
     const company = activeCompany();
@@ -1085,7 +1085,6 @@
   function setDateAndPrefixes() {
     const now = new Date();
     documentDateIsManual = false;
-    automaticDateDay = now.toDateString();
     const monthNum = String(now.getMonth() + 1).padStart(2, '0');
     const dayNum = String(now.getDate()).padStart(2, '0');
     
@@ -1103,7 +1102,9 @@
   }
 
   function refreshAutomaticDate() {
-    if (documentDateIsManual || automaticDateDay === new Date().toDateString()) return;
+    if (documentDateIsManual) return;
+    // Restored input values can lag behind the current number even on the same day.
+    // Always synchronize automatic dates instead of trusting a cached day marker.
     setDateAndPrefixes();
     updateDocumentTitle();
   }

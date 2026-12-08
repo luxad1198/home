@@ -274,6 +274,42 @@ for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
   });
 }
 
+for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
+  test('date: Дата и номер синхронизируются после восстановления поля для ' + company, async () => {
+    await withCleanPage(async page => {
+      await page.clock.install({ time: new Date('2026-12-08T12:00:00+03:00') });
+      await page.reload({ waitUntil: 'load' });
+      await page.locator('#companySelect').selectOption(company);
+      const field = page.locator(company === 'ooo' ? '#docDate' : '#docDateIp');
+      const expected = company === 'ip' ? '«08» декабря 2026 года' : '08 декабря 2026 года';
+      const currentAppearance = await field.screenshot();
+      const restoreOldFields = async () => page.evaluate(() => {
+        // Browser form restoration can change input values without a user edit.
+        document.getElementById('docDate').value = '02 декабря 2026 года';
+        document.getElementById('docDateIp').value = '«02» декабря 2026 года';
+      });
+      for (const [target, event] of [
+        ['window', 'focus'], ['window', 'pageshow'],
+        ['document', 'visibilitychange'], ['window', 'beforeprint']
+      ]) {
+        await restoreOldFields();
+        assert.equal(await page.locator('#kpPrefix').textContent(), '12-08/');
+        await page.evaluate(({ target, event }) => (target === 'window' ? window : document).dispatchEvent(new Event(event)), { target, event });
+        assert.equal(await field.inputValue(), expected, event + ': date stayed stale while number was current');
+        assert((await field.screenshot()).equals(currentAppearance), event + ': visible date did not refresh');
+      }
+      await restoreOldFields();
+      await page.clock.fastForward(61000);
+      assert.equal(await field.inputValue(), expected, 'Same-day timer must repair a restored old value');
+      await restoreOldFields();
+      await page.locator('#companySelect').selectOption(company === 'ooo' ? 'ip' : 'ooo');
+      await page.locator('#companySelect').selectOption(company);
+      assert.equal(await field.inputValue(), expected, 'Company switch must not reveal a stale date');
+      assert.equal(await page.locator('#kpPrefix').textContent(), '12-08/');
+    }, { timezoneId: 'Europe/Moscow' });
+  });
+}
+
 test('date: Смена дня, возврат к вкладке и печать обновляют только автоматическую дату', async () => {
   await withCleanPage(async page => {
     await page.clock.install({ time: new Date('2026-12-31T23:59:30+03:00') });
