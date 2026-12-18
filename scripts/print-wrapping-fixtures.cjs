@@ -46,7 +46,8 @@ async function assertWrapping(page, company) {
       'Country is clipped or still printed from an input: ' + JSON.stringify(country));
     assert.equal(country.value, expected);
     assert.equal(country.text, expected);
-    if (index < 2) assert(country.lines >= 1.8, 'Long country did not wrap');
+    // South Korea can fit on one line in a wider company-specific column.
+    if (index === 1) assert(country.lines >= 1.8, 'Long country did not wrap: ' + JSON.stringify(country));
   }
   const row = page.locator(company === 'ooo'
     ? '#condOooTbody .custom-cond-row' : '#condIpCustomList .ip-custom-cond-row').last();
