@@ -941,6 +941,18 @@
     const kpNumberPrint = document.getElementById('kpNumPrint');
     if (kpNumberPrint) kpNumberPrint.textContent = document.getElementById('kpNumInput')?.value || '';
 
+    // Single-line inputs cannot wrap in Chromium's printed table cells.
+    // Keep the editors and saved data intact; let plain text size the PDF rows.
+    document.querySelectorAll('#tableBody .col-country, #condOooTbody .cond-lbl-input').forEach(field => {
+      let mirror = field.nextElementSibling;
+      if (!mirror?.classList.contains('print-field-value')) {
+        mirror = document.createElement('span');
+        mirror.className = 'print-field-value';
+        field.after(mirror);
+      }
+      mirror.textContent = field.value;
+    });
+
     document.querySelectorAll('#tableBody tr').forEach(row => {
       const textCells = row.querySelectorAll('td.col-text-cell');
       textCells.forEach(cell => {
@@ -1026,7 +1038,6 @@
   function prepareForPrint() {
     refreshAutomaticDate();
     if (document.activeElement?.classList.contains('col-price')) commitFixedPrice(document.activeElement);
-    syncDocumentPresentation();
     // Preserve established print defaults without ever changing form data in
     // the live preview sync above. Validation and export still happen normally.
     document.querySelectorAll('#tableBody tr').forEach(row => {
@@ -1035,6 +1046,7 @@
       const qtyInp = row.querySelector('.col-qty');
       if (qtyInp && !qtyInp.value.trim()) qtyInp.value = '1';
     });
+    syncDocumentPresentation();
   }
 
   function updatePrefixFromDateString(str) {

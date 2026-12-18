@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { prepareCustomConditions } = require('./custom-condition-fixtures.cjs');
+const { prepareWrapping, assertWrapping } = require('./print-wrapping-fixtures.cjs');
 
 const BASE_URL = process.env.PRINT_TEST_URL || 'http://127.0.0.1:8765/';
 const OUTPUT_DIR = path.join(process.cwd(), 'artifacts', 'print-pdf');
@@ -17,7 +18,11 @@ const CASES = [
   { key: 'long', company: 'ooo', filename: 'rtstandard-multipage.pdf', marker: 'RTPDF04', extraRows: 18 },
   { key: 'conditions-ooo', company: 'ooo', filename: 'rtstandard-conditions.pdf', marker: 'RTCOND05', customConditions: true },
   { key: 'conditions-ip', company: 'ip', filename: 'zakharov-conditions.pdf', marker: 'ZKCOND06', customConditions: true },
-  { key: 'conditions-ip-glazyrin', company: 'ip-glazyrin', filename: 'glazyrin-conditions.pdf', marker: 'GLCOND07', customConditions: true }
+  { key: 'conditions-ip-glazyrin', company: 'ip-glazyrin', filename: 'glazyrin-conditions.pdf', marker: 'GLCOND07', customConditions: true },
+  { key: 'wrapping-ooo', company: 'ooo', filename: 'rtstandard-wrapping.pdf', marker: 'RTWRAP08', extraRows: 2, wrapping: true },
+  { key: 'wrapping-ip', company: 'ip', filename: 'zakharov-wrapping.pdf', marker: 'ZKWRAP09', extraRows: 2, wrapping: true },
+  { key: 'wrapping-ip-glazyrin', company: 'ip-glazyrin', filename: 'glazyrin-wrapping.pdf', marker: 'GLWRAP10', extraRows: 2, wrapping: true },
+  { key: 'wrapping-long', company: 'ooo', filename: 'rtstandard-wrapping-multipage.pdf', marker: 'RTWRAP11', extraRows: 18, wrapping: true }
 ];
 
 async function generatePdf(browser, scenario) {
@@ -81,6 +86,7 @@ async function generatePdf(browser, scenario) {
       // The helper also deletes a test row, reloads and checks stored values.
       await prepareCustomConditions(page, scenario.company);
     }
+    if (scenario.wrapping) await prepareWrapping(page, scenario.company);
 
     // Проверяем реальный итог до печати, а не только факт создания файла.
     const actualTotal = await page.locator('#grandTotal').innerText();
@@ -98,6 +104,7 @@ async function generatePdf(browser, scenario) {
 
     await page.evaluate(() => document.fonts.ready);
     await page.emulateMedia({ media: 'print' });
+    if (scenario.wrapping) await assertWrapping(page, scenario.company);
     if (scenario.key === 'ooo') {
       const number = await page.locator('#kpNumPrint').evaluate(element => ({
         content: element.textContent,
@@ -147,13 +154,14 @@ async function generatePdf(browser, scenario) {
 }
 
 async function main() {
-  const keys = process.argv.slice(2);
+  const keys = process.argv.slice(2).flatMap(key => key === 'wrapping'
+    ? CASES.filter(scenario => scenario.wrapping).map(scenario => scenario.key) : key);
   if (keys.some(key => !CASES.some(scenario => scenario.key === key))) {
     throw new Error('Choose: ooo, ip, ip-glazyrin, long, conditions-ooo, conditions-ip, conditions-ip-glazyrin');
   }
   // Keep the default export checks small; run custom conditions only on request.
   const selected = keys.length ? CASES.filter(scenario => keys.includes(scenario.key))
-    : CASES.filter(scenario => !scenario.customConditions);
+    : CASES.filter(scenario => !scenario.customConditions && !scenario.wrapping);
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   // A failed run must never leave an older PDF looking freshly verified.
   for (const scenario of selected) {

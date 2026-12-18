@@ -17,6 +17,10 @@ SCENARIOS = {
     "conditions-ooo": ("rtstandard-conditions.pdf", "RTCOND05", 1, "24000,00", "НДС22%", "МарковД.Е."),
     "conditions-ip": ("zakharov-conditions.pdf", "ZKCOND06", 1, "24000,00", "НДС5%", "ЗахаровМ.С."),
     "conditions-ip-glazyrin": ("glazyrin-conditions.pdf", "GLCOND07", 1, "24000,00", "НДСнеоблагается", "ГлазыринА.А."),
+    "wrapping-ooo": ("rtstandard-wrapping.pdf", "RTWRAP08", 1, "26000,00", "НДС22%", "МарковД.Е."),
+    "wrapping-ip": ("zakharov-wrapping.pdf", "ZKWRAP09", 1, "26000,00", "НДС5%", "ЗахаровМ.С."),
+    "wrapping-ip-glazyrin": ("glazyrin-wrapping.pdf", "GLWRAP10", 1, "26000,00", "НДСнеоблагается", "ГлазыринА.А."),
+    "wrapping-long": ("rtstandard-wrapping-multipage.pdf", "RTWRAP11", 2, "42000,00", "НДС22%", "МарковД.Е."),
 }
 CUSTOM_TERMS = {
     "conditions-ooo": (
@@ -59,7 +63,8 @@ def check_equipment_rows(text, key, marker, filename):
     within the SAME extracted table row, including across printed A4 pages.
     This protects against a correct grand total masking a corrupt position.
     """
-    count = 19 if key == "long" else 1
+    wrapping = key.startswith("wrapping-")
+    count = 19 if key in ("long", "wrapping-long") else 3 if wrapping else 1
     positions = []
     for index in range(count):
         number = index + 1
@@ -87,6 +92,10 @@ def check_equipment_rows(text, key, marker, filename):
         else:
             description = ("Описание технических параметров", "гарантийных условий.")
             cell_values = "Россия11000,001000,00"
+        if wrapping:
+            description = ("Комплект поставки",)
+            country = ["ЮжнаяКорея", "СоединённыеШтатыАмерики", "Китай"][index] if index < 3 else "Россия"
+            cell_values = country + ("212000,0024000,00" if index == 0 else "11000,001000,00")
         for phrase in description:
             if re.sub(r"\s+", "", phrase) not in row:
                 raise AssertionError(
@@ -101,10 +110,13 @@ def check_equipment_rows(text, key, marker, filename):
 
 def main():
     selected = sys.argv[1:] or list(SCENARIOS)[:4]
+    selected = [case for key in selected for case in
+                ([name for name in SCENARIOS if name.startswith("wrapping-")] if key == "wrapping" else [key])]
     if any(key not in SCENARIOS for key in selected):
         raise ValueError("Select ooo, ip, ip-glazyrin, long (or omit for all)")
 
     for key in dict.fromkeys(selected):
+        base_key = key.removeprefix("wrapping-")
         filename, marker, min_pages, total, tax, signer = SCENARIOS[key]
         filepath = ROOT / filename
         if not filepath.is_file():
@@ -127,7 +139,7 @@ def main():
         title = "Основныехарактеристикипредложенноготовара"
         if flat.count(title) != 1:
             raise AssertionError(f"{filename}: expected specification column titles exactly once")
-        if key in ("ooo", "long", "conditions-ooo"):
+        if base_key in ("ooo", "long", "conditions-ooo"):
             if re.sub(r"\s+", "", "+7 (981) 040-10-70") in flat:
                 raise AssertionError(f"{filename}: removed mobile contact is still in PDF")
             if re.sub(r"\s+", "", "+7 (812) 983-44-33") not in flat:
@@ -150,17 +162,24 @@ def main():
             if expected not in flat:
                 raise AssertionError(f"{filename}: missing printed value {expected!r}")
 
-        if key in ("ip", "conditions-ip") and not re.search(
+        if base_key in ("ip", "conditions-ip") and not re.search(
             r"Исх\.№Q7от«\d{2}»[а-яё]+\d{4}года", flat,
             flags=re.IGNORECASE
         ):
             raise AssertionError(f"{filename}: Zakharov outgoing number/date formatting incorrect")
 
-        condition = "Тестоваяоплата30дней" if key in ("ooo", "long", "conditions-ooo") else "Тестовыйсрок14дней"
+        condition = "Тестоваяоплата30дней" if base_key in ("ooo", "long", "conditions-ooo") else "Тестовыйсрок14дней"
         if condition not in flat:
             raise AssertionError(f"{filename}: missing modified delivery/payment condition")
 
         check_equipment_rows(text, key, marker, filename)
+
+        if key.startswith("wrapping-"):
+            for term in ("Срок действия коммерческого предложения",
+                         "Предложение действительно в течение тридцати календарных дней с даты его составления.",
+                         "Продление срока согласовывается с заказчиком."):
+                if re.sub(r"\s+", "", term) not in flat:
+                    raise AssertionError(f"{filename}: clipped long condition {term!r}")
 
         if key in CUSTOM_TERMS:
             for term in CUSTOM_TERMS[key]:
