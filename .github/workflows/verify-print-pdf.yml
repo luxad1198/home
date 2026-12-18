@@ -18,6 +18,7 @@ on:
           - conditions-ooo
           - conditions-ip
           - conditions-ip-glazyrin
+          - wrapping
 
 permissions:
   contents: read
@@ -25,7 +26,7 @@ permissions:
 jobs:
   print-pdf:
     name: Generate and inspect PDFs
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       SCOPE: ${{ inputs.scope }}
@@ -60,6 +61,10 @@ jobs:
           else
             node scripts/generate-print-pdfs.cjs "$SCOPE"
           fi
+
+      - name: Check related editor and storage behavior
+        if: inputs.scope == 'wrapping'
+        run: node --test --test-name-pattern='^(equipment:|storage:|ui:)' scripts/smoke-tests.cjs
 
       - name: Verify PDFs and A4 pages
         shell: bash

@@ -984,6 +984,19 @@ body.is-ip-glazyrin .contacts-ip { color: #35463E; }
   overflow-wrap: break-word;
 }
 
+.print-field-value { display: none; }
+@media print {
+  .col-country,
+  .cond-lbl-input { display: none !important; }
+  .print-field-value {
+    display: block;
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  table.spec .print-field-value { font-size: 9.5pt; }
+}
+
 .inp-qty {
   width: 100%;
   border: none;
