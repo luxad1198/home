@@ -219,6 +219,84 @@ test('storage: localStorage восстанавливает компанию, к�
 });
 
 for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
+  test('delivery: Конструктор, ручной срок и сохранение для ' + company, async () => {
+    await withCleanPage(async page => {
+      const days = page.locator('#deliveryDaysInput');
+      const unit = page.locator('#deliveryUnitSelect');
+      const source = page.locator(company === 'ooo' ? '#condOooDeliveryTime' : '#ipDeliveryTime');
+      const editor = page.locator(company === 'ooo' ? '#condOooDeliveryTime'
+        : company === 'ip' ? '.ip-standard-value-editor' : '#ipDeliveryTime');
+      // Selecting a company reads its existing term rather than applying the
+      // other company's numeric control or overwriting its default wording.
+      for (const other of ['ooo', 'ip', 'ip-glazyrin']) {
+        await page.locator('#companySelect').selectOption(other);
+        assert(await days.isVisible(), 'Delivery control is hidden for ' + other);
+        assert.equal(await days.inputValue(), other === 'ooo' ? '5-10' : '1-2');
+        assert.equal(await unit.inputValue(), other === 'ooo' ? 'work_days' : 'weeks');
+        assert.equal(await page.locator(other === 'ooo' ? '#condOooDeliveryTime' : '#ipDeliveryTime').inputValue(),
+          other === 'ooo' ? '5-10 (пять-десять) рабочих дней' : '1-2 недели');
+      }
+      await page.locator('#companySelect').selectOption(company);
+      await days.fill('7-14');
+      await unit.selectOption('cal_days');
+      const generated = '7-14 (семь-четырнадцать) календарных дней';
+      assert.equal(await source.inputValue(), generated);
+      const mirror = company === 'ooo' ? '#rowDeliveryTime .print-text-mirror' : '#ipDeliveryTime ~ .ip-standard-value-print';
+      await page.waitForFunction(([selector, value]) => document.querySelector(selector)?.textContent === value, [mirror, generated]);
+      for (const other of ['ooo', 'ip', 'ip-glazyrin'].filter(other => other !== company)) {
+        await page.locator('#companySelect').selectOption(other);
+        assert.equal(await days.inputValue(), other === 'ooo' ? '5-10' : '1-2', 'Changed another company');
+      }
+      await page.locator('#companySelect').selectOption(company);
+      await page.reload({ waitUntil: 'load' });
+      assert.equal(await source.inputValue(), generated);
+      assert.equal(await days.inputValue(), '7-14');
+      assert.equal(await unit.inputValue(), 'cal_days');
+
+      await editor.fill('14 календарных дней');
+      assert.equal(await days.inputValue(), '14');
+      assert.equal(await unit.inputValue(), 'cal_days');
+      const manual = 'По согласованию с заказчиком после подтверждения наличия';
+      await editor.fill(manual);
+      assert.equal(await days.inputValue(), '');
+      assert(await page.locator('#deliveryBuilderHint').isVisible());
+      await page.locator('#companySelect').selectOption(company === 'ooo' ? 'ip' : 'ooo');
+      await page.locator('#companySelect').selectOption(company);
+      await page.reload({ waitUntil: 'load' });
+      assert.equal(await source.inputValue(), manual);
+      assert.equal(await days.inputValue(), '');
+      await unit.selectOption('cal_days');
+      assert.equal(await source.inputValue(), manual, 'Changing an empty builder unit erased a manual clause');
+      await unit.selectOption('work_days');
+      await days.fill('9');
+      assert.equal(await source.inputValue(), '9 (девять) рабочих дней');
+      assert.equal(await page.locator('#deliveryBuilderHint').isVisible(), false);
+      await days.fill('');
+      assert.equal(await source.inputValue(), '', 'Cleared builder kept a stale delivery term');
+    });
+  });
+}
+
+test('delivery: Удалённый срок Глазырина, переключение и очистка', async () => {
+  await withCleanPage(async page => {
+    const days = page.locator('#deliveryDaysInput');
+    await page.locator('#companySelect').selectOption('ip-glazyrin');
+    await page.locator('#ipDeliveryTime').locator('..').locator('.ip-standard-delete').click();
+    assert.equal(await days.isEnabled(), false);
+    await page.reload({ waitUntil: 'load' });
+    assert.equal(await days.isEnabled(), false);
+    await page.locator('#companySelect').selectOption('ip');
+    assert(await days.isEnabled());
+    await page.locator('#companySelect').selectOption('ip-glazyrin');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#btnClearForm').click();
+    assert(await days.isEnabled());
+    assert.equal(await days.inputValue(), '1-2');
+    assert.equal(await page.locator('#deliveryUnitSelect').inputValue(), 'weeks');
+  });
+});
+
+for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
   test('date: Автодата, ручная дата и возврат к сегодняшней для ' + company, async () => {
     await withCleanPage(async page => {
       await page.clock.install({ time: new Date('2026-12-31T12:00:00+03:00') });
