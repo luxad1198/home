@@ -369,12 +369,14 @@ if (selected.includes('roundtrip')) test('import: reads real DOCX exported by th
     await row.locator('.col-name').fill('Перед импортом');
     await row.locator('.col-qty').fill('1');
     await row.locator('.col-price').fill('50');
+    if (!description) await page.locator('#btnToggleDescriptions').click();
     await selectDocx(page, bytes, 'own-export.docx');
     await page.waitForFunction(() =>
       document.getElementById('equipmentImportStatus').textContent.includes('Найдено позиций: 1'));
     await chooseAndApply(page, 'replace');
     await checkTable(page, [{ name: 'Экспортированный сервер',
       desc: description, country: 'Россия', qty: 2, price: 1250.5 }], 2501);
+    assert.equal(await page.locator('#thDescCol').isVisible(), !!description);
     assert.equal(await page.locator('#tableBody tr').first().locator('.col-desc').inputValue(),
       description);
   });

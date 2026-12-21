@@ -101,6 +101,15 @@ async function checkCompany(browser, url, company) {
     assert.equal(await page.locator('#thDescCol').isVisible(), false);
     assert.deepEqual(await page.locator('#tableBody .col-name').evaluateAll(fields => fields.map(field => field.value)), names);
     assert.equal((await page.locator('#grandTotal').innerText()).replace(/\s/g, ''), '27000,00');
+    await page.locator('#btnToggleDescriptions').click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#btnClearForm').click();
+    await frame(page);
+    assert.equal(await page.locator('#thDescCol').isVisible(), false, 'Clear form kept the empty editor open');
+    await page.locator('#btnToggleDescriptions').click();
+    await page.locator('#tableBody tr .btn-del').first().click();
+    await frame(page);
+    assert.equal(await page.locator('#thDescCol').isVisible(), false, 'Clearing the last position kept the empty editor open');
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(OUTPUT, company + '-expected.json'), JSON.stringify({ company, names }));
     console.log('PASS description columns: ' + company + ' (editor, compact/full Word/PDF, deletion and reload)');

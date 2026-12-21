@@ -1298,6 +1298,7 @@
       price: row.querySelector('.col-price').getAttribute('data-raw') || 0
     }));
     const writeRows = rows => {
+      descriptionEditorOpen = false;
       pricingBasis = pricingBasis ? { needsTransfer: true } : null;
       resetFixedPricing('Список оборудования заменён. Зафиксируйте итог заново.'); pricingSelection = [];
       const tbody = document.getElementById('tableBody');
@@ -1423,6 +1424,7 @@
       btn.closest('tr').remove();
     } else {
       const row = tbody.children[0];
+      descriptionEditorOpen = false;
       row.querySelectorAll('textarea, input').forEach(input => input.value = '');
       row.querySelector('.col-country').value = 'Китай';
       row.querySelector('.col-price').setAttribute('data-raw', 0);
@@ -1516,6 +1518,7 @@
 
   function clearForm() {
     if (!confirm('Вы уверены, что хотите полностью очистить бланк?')) return;
+    descriptionEditorOpen = false;
     resetFixedPricing(); pricingSelection = [];
     localStorage.removeItem(STORAGE_KEY);
     ipConditionsByCompany = {};
