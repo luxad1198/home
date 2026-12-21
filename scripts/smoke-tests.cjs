@@ -277,6 +277,70 @@ for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
   });
 }
 
+for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
+  test('delivery: Удаление позиций исправляет устаревшую панель для ' + company, async () => {
+    await withCleanPage(async page => {
+      await page.locator('#companySelect').selectOption(company);
+      const source = page.locator(company === 'ooo' ? '#condOooDeliveryTime' : '#ipDeliveryTime');
+      const editor = page.locator(company === 'ooo' ? '#condOooDeliveryTime'
+        : company === 'ip' ? '.ip-standard-value-editor' : '#ipDeliveryTime');
+      const days = page.locator('#deliveryDaysInput');
+      await editor.fill('2-3 недели');
+      await page.locator('#btnAddRow').click();
+      await page.locator('#btnAddRow').click();
+      const restoreOldPanel = async () => {
+        // Model the reported mismatch without pretending a user changed the term.
+        // Native form restoration need not dispatch input/change events.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await page.evaluate(() => {
+          document.getElementById('deliveryDaysInput').value = '1-2';
+          document.getElementById('deliveryUnitSelect').value = 'weeks';
+        });
+        assert.equal(await days.inputValue(), '1-2');
+        assert.equal(await source.inputValue(), '2-3 недели');
+      };
+      for (const remaining of [2, 1, 1]) {
+        await restoreOldPanel();
+        await page.locator('#tableBody tr .btn-del').first().click();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await days.inputValue(), '2-3', 'Deleting equipment left the numeric panel stale');
+        assert.equal(await page.locator('#tableBody tr').count(), remaining);
+        assert.equal(await source.inputValue(), '2-3 недели', 'Deleting equipment rewrote the delivery term');
+        assert.equal(await page.locator('#deliveryUnitSelect').inputValue(), 'weeks');
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('rtstandard_calc_full_state_v2')));
+        assert.equal(company === 'ooo' ? saved.condOoo[0] : saved.ipConditionsByCompany[company].values[0], '2-3 недели');
+      }
+      for (const event of ['pageshow', 'focus']) {
+        await restoreOldPanel();
+        await page.evaluate(event => window.dispatchEvent(new Event(event)), event);
+        await page.waitForFunction(() => document.getElementById('deliveryDaysInput').value === '2-3');
+        assert.equal(await source.inputValue(), '2-3 недели');
+      }
+      await page.reload({ waitUntil: 'load' });
+      assert.equal(await days.inputValue(), '2-3');
+      assert.equal(await source.inputValue(), '2-3 недели');
+    });
+  });
+}
+
+test('delivery: Общая синхронизация сохраняет незаконченный ввод диапазона', async () => {
+  await withCleanPage(async page => {
+    await page.locator('#companySelect').selectOption('ip');
+    const days = page.locator('#deliveryDaysInput');
+    await days.fill('2-');
+    // Let saveState's presentation frame run while the numeric editor has focus.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await days.inputValue(), '2-');
+    assert(await days.evaluate(el => el === document.activeElement));
+    await days.press('End');
+    await days.press('3');
+    await page.locator('#tableBody .col-name').focus();
+    await page.locator('#btnAddRow').click();
+    await page.waitForFunction(() => document.getElementById('deliveryDaysInput').value === '2-3');
+    assert.equal(await page.locator('#ipDeliveryTime').inputValue(), '2-3 (две-три) недели');
+  });
+});
+
 test('delivery: Удалённый срок Глазырина, переключение и очистка', async () => {
   await withCleanPage(async page => {
     const days = page.locator('#deliveryDaysInput');
