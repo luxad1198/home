@@ -345,11 +345,14 @@ if (selected.includes('merged')) test('import: keeps all rows of vertically merg
   });
 });
 
-if (selected.includes('roundtrip')) test('import: reads real DOCX exported by the proposal app', async () => {
+for (const description of ['Описание на двух\nстроках', '']) {
+if (selected.includes('roundtrip')) test('import: reads real DOCX exported by the proposal app (' + (description ? '7 columns' : '6 columns') + ')', async () => {
   await withPage(async page => {
     const row = page.locator('#tableBody tr').first();
     await row.locator('.col-name').fill('Экспортированный сервер');
-    await row.locator('.col-desc').fill('Описание на двух\nстроках');
+    if (description) {
+      await row.locator('.col-desc').fill(description);
+    }
     await row.locator('.col-country').fill('Россия');
     await row.locator('.col-qty').fill('2');
     await row.locator('.col-price').fill('1250,50');
@@ -369,8 +372,11 @@ if (selected.includes('roundtrip')) test('import: reads real DOCX exported by th
       document.getElementById('equipmentImportStatus').textContent.includes('Найдено позиций: 1'));
     await chooseAndApply(page, 'replace');
     await checkTable(page, [{ name: 'Экспортированный сервер',
-      desc: 'Описание на двух\nстроках', country: 'Россия', qty: 2, price: 1250.5 }], 2501);
+      desc: description, country: 'Россия', qty: 2, price: 1250.5 }], 2501);
+    assert(await page.locator('#thDescCol').isVisible());
     assert.equal(await page.locator('#tableBody tr').first().locator('.col-desc').inputValue(),
-      'Описание на двух\nстроках');
+      description);
   });
 });
+
+}
