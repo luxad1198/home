@@ -28,7 +28,8 @@ async function checkCompany(browser, url, company) {
   try {
     assert((await page.goto(url, { waitUntil: 'load' })).ok());
     await page.locator('#companySelect').selectOption(company);
-    assert.equal(await page.locator('#thDescCol').isVisible(), false, 'Empty descriptions must start hidden');
+    assert(await page.locator('#thDescCol').isVisible(), 'Descriptions must always remain editable');
+    assert.equal(await page.locator('#btnToggleDescriptions').count(), 0, 'An export-only feature needs no toggle');
     const names = [];
     for (let index = 0; index < 4; index++) {
       if (index) await page.locator('#btnAddRow').click();
@@ -51,14 +52,10 @@ async function checkCompany(browser, url, company) {
       return { right: name.right, country: country.left, height: name.height,
         inputHeight: input.clientHeight, textHeight: input.scrollHeight };
     });
-    const wide = await geometry();
-    assert(Math.abs(wide.right - wide.country) <= 1, 'Name does not extend to the country column');
-    assert(wide.height > 60 && wide.textHeight <= wide.inputHeight + 4, 'Long name is clipped in its growing row');
-    await page.locator('.page').screenshot({ path: path.join(OUTPUT, company + '-compact-web.png') });
-    await page.locator('#btnToggleDescriptions').click();
-    assert(await page.locator('#thDescCol').isVisible());
-    await frame(page);
-    assert((await geometry()).height > wide.height * 1.3, 'Name height did not follow the narrower column');
+    const narrow = await geometry();
+    assert(narrow.right < narrow.country - 50, 'The editor collapsed its description column');
+    assert(narrow.height > 60 && narrow.textHeight <= narrow.inputHeight + 4, 'Long name is clipped in the editor');
+    await page.locator('.page').screenshot({ path: path.join(OUTPUT, company + '-editor.png') });
     // Whitespace alone must not force a column into either exported format.
     await page.locator('#tableBody .col-desc').first().fill(' \n\t ');
 
@@ -68,48 +65,52 @@ async function checkCompany(browser, url, company) {
       const download = await downloadEvent;
       assert.equal(await download.failure(), null);
       await download.saveAs(path.join(OUTPUT, `${company}-${mode}.docx`));
+      assert(await page.locator('#thDescCol').isVisible(), 'Word export hid an editor column');
       await page.locator('#btnPrint').click();
       await page.emulateMedia({ media: 'print' });
       await frame(page);
-      assert.equal(await page.locator('#thDescCol').isVisible(), mode === 'full');
+      assert.equal(await page.locator('#thDescCol').isVisible(), mode === 'full', 'PDF column presence does not match actual descriptions');
       assert.equal(await page.locator('#itemsTable tfoot .t-tot > td').first().getAttribute('colspan'), mode === 'full' ? '6' : '5');
+      const printed = await geometry();
+      if (mode === 'compact') {
+        assert(Math.abs(printed.right - printed.country) <= 1, 'Printed name does not reach the country column');
+        assert(printed.height > 60 && printed.height * 1.3 < narrow.height, 'Printed row height did not follow the wider name column');
+      }
       await page.pdf({ path: path.join(OUTPUT, `${company}-${mode}.pdf`), preferCSSPageSize: true, printBackground: true });
       await page.emulateMedia({ media: 'screen' });
       await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
       await frame(page);
+      assert(await page.locator('#thDescCol').isVisible(), 'Print preview did not restore the editor');
+      assert.equal(await page.locator('#itemsTable tfoot .t-tot > td').first().getAttribute('colspan'), '6');
+      assert(Math.abs((await geometry()).right - narrow.right) <= 1, 'Print preview changed the editor name width');
     }
 
     await exportCase('compact');
-    assert(await page.locator('#thDescCol').isVisible(), 'Printing lost the explicitly opened editor');
     await page.locator('#tableBody .col-desc').first().fill('Особая комплектация');
     await frame(page);
-    assert.equal(await page.locator('#btnToggleDescriptions').isVisible(), false);
     await exportCase('full');
     await page.locator('#tableBody .col-desc').first().fill('');
     await frame(page);
     assert(await page.locator('#thDescCol').isVisible(), 'The column disappeared while its field was being edited');
     await page.locator('#tableBody .col-name').first().focus();
     await frame(page);
-    assert.equal(await page.locator('#thDescCol').isVisible(), false);
+    assert(await page.locator('#thDescCol').isVisible(), 'Clearing descriptions hid them in the editor');
     await page.locator('#btnAddRow').click();
-    await page.locator('#btnToggleDescriptions').click();
     await page.locator('#tableBody .col-desc').last().fill('Удаляемые характеристики');
     await page.locator('#tableBody tr .btn-del').last().click();
     await frame(page);
-    assert.equal(await page.locator('#thDescCol').isVisible(), false, 'Deleting the only described row did not collapse the column');
+    assert(await page.locator('#thDescCol').isVisible(), 'Deleting equipment hid an editor column');
     await page.reload({ waitUntil: 'load' });
-    assert.equal(await page.locator('#thDescCol').isVisible(), false);
+    assert(await page.locator('#thDescCol').isVisible());
     assert.deepEqual(await page.locator('#tableBody .col-name').evaluateAll(fields => fields.map(field => field.value)), names);
     assert.equal((await page.locator('#grandTotal').innerText()).replace(/\s/g, ''), '27000,00');
-    await page.locator('#btnToggleDescriptions').click();
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#btnClearForm').click();
     await frame(page);
-    assert.equal(await page.locator('#thDescCol').isVisible(), false, 'Clear form kept the empty editor open');
-    await page.locator('#btnToggleDescriptions').click();
+    assert(await page.locator('#thDescCol').isVisible(), 'Clear form hid an editor column');
     await page.locator('#tableBody tr .btn-del').first().click();
     await frame(page);
-    assert.equal(await page.locator('#thDescCol').isVisible(), false, 'Clearing the last position kept the empty editor open');
+    assert(await page.locator('#thDescCol').isVisible(), 'Clearing the last position hid an editor column');
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(OUTPUT, company + '-expected.json'), JSON.stringify({ company, names }));
     console.log('PASS description columns: ' + company + ' (editor, compact/full Word/PDF, deletion and reload)');

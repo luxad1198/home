@@ -89,7 +89,6 @@ async function generateWord(browser, url, scenario) {
 
     const first = page.locator('#tableBody tr').first();
     await first.locator('.col-name').fill(scenario.marker + ' Тестовое оборудование');
-    await page.locator('#btnToggleDescriptions').click();
     await first.locator('.col-desc').fill('Процессор и память\nВторая строка с дополнительными характеристиками');
     await first.locator('.col-country').fill('Китай');
     await first.locator('.col-qty').fill('2');

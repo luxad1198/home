@@ -958,24 +958,16 @@
     document.querySelectorAll('textarea.auto-grow').forEach(el => autoResizeTextarea(el));
   }
 
-  let descriptionEditorOpen = false;
   function hasSpecificationDescriptions() {
     return [...document.querySelectorAll('#tableBody .col-desc')].some(field => field.value.trim());
   }
 
   function syncSpecificationColumns(forPrint = window.matchMedia('print').matches) {
-    const hasDescriptions = hasSpecificationDescriptions();
-    if (hasDescriptions) descriptionEditorOpen = false;
-    const editingDescription = document.activeElement?.matches('#tableBody .col-desc');
-    const hide = !hasDescriptions && (forPrint || (!descriptionEditorOpen && !editingDescription));
+    const hide = forPrint && !hasSpecificationDescriptions();
     document.getElementById('thDescCol').hidden = hide;
     document.getElementById('thNameCol').style.width = hide ? '55%' : '25%';
     document.querySelector('#itemsTable tfoot .t-tot > td').colSpan = hide ? 5 : 6;
     document.querySelectorAll('#tableBody .col-desc').forEach(field => { field.closest('td').hidden = hide; });
-    const button = document.getElementById('btnToggleDescriptions');
-    button.hidden = hasDescriptions;
-    button.textContent = hide ? 'Добавить характеристики' : 'Скрыть пустые характеристики';
-    button.setAttribute('aria-expanded', String(!hide));
   }
 
   // Reflect document values in mirrors and derived controls without changing
@@ -1298,7 +1290,6 @@
       price: row.querySelector('.col-price').getAttribute('data-raw') || 0
     }));
     const writeRows = rows => {
-      descriptionEditorOpen = false;
       pricingBasis = pricingBasis ? { needsTransfer: true } : null;
       resetFixedPricing('Список оборудования заменён. Зафиксируйте итог заново.'); pricingSelection = [];
       const tbody = document.getElementById('tableBody');
@@ -1424,7 +1415,6 @@
       btn.closest('tr').remove();
     } else {
       const row = tbody.children[0];
-      descriptionEditorOpen = false;
       row.querySelectorAll('textarea, input').forEach(input => input.value = '');
       row.querySelector('.col-country').value = 'Китай';
       row.querySelector('.col-price').setAttribute('data-raw', 0);
@@ -1518,7 +1508,6 @@
 
   function clearForm() {
     if (!confirm('Вы уверены, что хотите полностью очистить бланк?')) return;
-    descriptionEditorOpen = false;
     resetFixedPricing(); pricingSelection = [];
     localStorage.removeItem(STORAGE_KEY);
     ipConditionsByCompany = {};
@@ -2545,10 +2534,6 @@
     document.getElementById('companySelect')?.addEventListener('change', onCompanyChange);
     initEquipmentImport();
     document.getElementById('btnAddRow')?.addEventListener('click', addRow);
-    document.getElementById('btnToggleDescriptions')?.addEventListener('click', () => {
-      descriptionEditorOpen = document.getElementById('thDescCol').hidden;
-      syncDocumentPresentation();
-    });
     document.getElementById('btnToggleBg')?.addEventListener('click', toggleBackgroundImages);
     document.getElementById('btnClearForm')?.addEventListener('click', clearForm);
     document.getElementById('btnExportWord')?.addEventListener('click', exportToWord);
@@ -2635,9 +2620,6 @@
     });
     document.addEventListener('change', (e) => {
       if (e.target.closest('.page')) queueDocumentPresentationSync();
-    });
-    document.addEventListener('focusout', (e) => {
-      if (e.target.matches('#tableBody .col-desc')) queueDocumentPresentationSync();
     });
 
     // Авто-растягивание текстовых областей

@@ -122,7 +122,6 @@ async function withPage(check) {
 async function startingEquipment(page) {
   const row = page.locator('#tableBody tr').first();
   await row.locator('.col-name').fill('Существующий сервер');
-  await page.locator('#btnToggleDescriptions').click();
   await row.locator('.col-desc').fill('Исходная комплектация');
   await row.locator('.col-country').fill('Россия');
   await row.locator('.col-qty').fill('3');
@@ -352,7 +351,6 @@ if (selected.includes('roundtrip')) test('import: reads real DOCX exported by th
     const row = page.locator('#tableBody tr').first();
     await row.locator('.col-name').fill('Экспортированный сервер');
     if (description) {
-      await page.locator('#btnToggleDescriptions').click();
       await row.locator('.col-desc').fill(description);
     }
     await row.locator('.col-country').fill('Россия');
@@ -369,14 +367,13 @@ if (selected.includes('roundtrip')) test('import: reads real DOCX exported by th
     await row.locator('.col-name').fill('Перед импортом');
     await row.locator('.col-qty').fill('1');
     await row.locator('.col-price').fill('50');
-    if (!description) await page.locator('#btnToggleDescriptions').click();
     await selectDocx(page, bytes, 'own-export.docx');
     await page.waitForFunction(() =>
       document.getElementById('equipmentImportStatus').textContent.includes('Найдено позиций: 1'));
     await chooseAndApply(page, 'replace');
     await checkTable(page, [{ name: 'Экспортированный сервер',
       desc: description, country: 'Россия', qty: 2, price: 1250.5 }], 2501);
-    assert.equal(await page.locator('#thDescCol').isVisible(), !!description);
+    assert(await page.locator('#thDescCol').isVisible());
     assert.equal(await page.locator('#tableBody tr').first().locator('.col-desc').inputValue(),
       description);
   });

@@ -61,7 +61,6 @@ for (const company of ['ooo','ip','ip-glazyrin']) {
       const top = await page.locator('.panel').evaluate(el=>el.getBoundingClientRect().top);
       assert(top < 0, 'Toolbar must start above the visible sheet');
       await page.locator('#companySelect').selectOption(company);
-      await page.locator('#btnToggleDescriptions').click();
       await page.locator('#tableBody .col-desc').first().fill(('Длинное описание оборудования\n').repeat(90));
       await page.locator('#btnAddRow').scrollIntoViewIfNeeded();
       const add = page.locator('#btnAddRow');
