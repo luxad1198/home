@@ -958,9 +958,12 @@
     document.querySelectorAll('textarea.auto-grow').forEach(el => autoResizeTextarea(el));
   }
 
-  // Pure view synchronization. It never changes form fields or saved values;
-  // edit/restore/import/company switch may all call it safely.
+  // Reflect document values in mirrors and derived controls without changing
+  // the document itself. Editing the builder must preserve partially typed ranges.
   function syncDocumentPresentation() {
+    if (!document.activeElement?.matches('#deliveryDaysInput, #deliveryUnitSelect')) {
+      syncDeliveryBuilder();
+    }
     // An input may show only part of a long proposal number in Chromium PDF.
     // Print the complete text without altering the editable number field.
     const kpNumberPrint = document.getElementById('kpNumPrint');
@@ -2765,8 +2768,13 @@
     syncDocumentPresentation();
     window.addEventListener('focus', refreshAutomaticDate);
     window.addEventListener('pageshow', refreshAutomaticDate);
+    window.addEventListener('focus', queueDocumentPresentationSync);
+    window.addEventListener('pageshow', queueDocumentPresentationSync);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) refreshAutomaticDate();
+      if (!document.hidden) {
+        refreshAutomaticDate();
+        queueDocumentPresentationSync();
+      }
     });
     window.setInterval(refreshAutomaticDate, 60000);
   });
