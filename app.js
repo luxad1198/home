@@ -325,11 +325,13 @@
     hint.hidden = !hint.textContent;
   }
 
-  function onDeliveryBuilderChange() {
+  function onDeliveryBuilderChange(event) {
     const val = document.getElementById('deliveryDaysInput').value;
     const unit = document.getElementById('deliveryUnitSelect').value;
     const res = generateDeliveryPhrase(val, unit);
-    if (!res) return;
+    // Clearing the numeric editor clears the active term. Changing the unit
+    // alone must not erase a custom clause whose numeric editor is empty.
+    if (!res && event?.target.id !== 'deliveryDaysInput') return;
 
     const isIp = isSoleProprietor();
     if (isIp) {
@@ -344,6 +346,7 @@
       }
     }
     document.getElementById('deliveryBuilderHint').hidden = true;
+    document.getElementById('deliveryDaysInput').placeholder = '5-10';
     syncDocumentPresentation();
     saveState();
   }

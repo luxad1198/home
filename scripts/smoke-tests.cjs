@@ -265,9 +265,14 @@ for (const company of ['ooo', 'ip', 'ip-glazyrin']) {
       await page.reload({ waitUntil: 'load' });
       assert.equal(await source.inputValue(), manual);
       assert.equal(await days.inputValue(), '');
+      await unit.selectOption('cal_days');
+      assert.equal(await source.inputValue(), manual, 'Changing an empty builder unit erased a manual clause');
+      await unit.selectOption('work_days');
       await days.fill('9');
       assert.equal(await source.inputValue(), '9 (девять) рабочих дней');
       assert.equal(await page.locator('#deliveryBuilderHint').isVisible(), false);
+      await days.fill('');
+      assert.equal(await source.inputValue(), '', 'Cleared builder kept a stale delivery term');
     });
   });
 }
