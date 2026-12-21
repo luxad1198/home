@@ -64,6 +64,7 @@ async function generatePdf(browser, scenario) {
 
     const firstRow = page.locator('#tableBody tr').first();
     await firstRow.locator('.col-name').fill(scenario.marker + ' Тестовое оборудование');
+    await page.locator('#btnToggleDescriptions').click();
     await firstRow.locator('.col-desc').fill('Процессор и память\nВторая строка с дополнительными характеристиками');
     await firstRow.locator('.col-country').fill('Китай');
     await firstRow.locator('.col-qty').fill('2');

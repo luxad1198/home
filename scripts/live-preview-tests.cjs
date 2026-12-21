@@ -142,6 +142,7 @@ async function runCase(browser, url, scenario) {
 
     const first = page.locator('#tableBody tr').first();
     await first.locator('.col-name').fill('Тестовый сервер ' + scenario.company);
+    await page.locator('#btnToggleDescriptions').click();
     await first.locator('.col-desc').fill('Характеристики и комплектация\n' +
       'Ручной перенос, который должен оставаться видимым в редакторе');
     await first.locator('.col-country').fill('Россия');

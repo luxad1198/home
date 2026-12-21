@@ -958,9 +958,30 @@
     document.querySelectorAll('textarea.auto-grow').forEach(el => autoResizeTextarea(el));
   }
 
+  let descriptionEditorOpen = false;
+  function hasSpecificationDescriptions() {
+    return [...document.querySelectorAll('#tableBody .col-desc')].some(field => field.value.trim());
+  }
+
+  function syncSpecificationColumns(forPrint = window.matchMedia('print').matches) {
+    const hasDescriptions = hasSpecificationDescriptions();
+    if (hasDescriptions) descriptionEditorOpen = false;
+    const editingDescription = document.activeElement?.matches('#tableBody .col-desc');
+    const hide = !hasDescriptions && (forPrint || (!descriptionEditorOpen && !editingDescription));
+    document.getElementById('thDescCol').hidden = hide;
+    document.getElementById('thNameCol').style.width = hide ? '55%' : '25%';
+    document.querySelector('#itemsTable tfoot .t-tot > td').colSpan = hide ? 5 : 6;
+    document.querySelectorAll('#tableBody .col-desc').forEach(field => { field.closest('td').hidden = hide; });
+    const button = document.getElementById('btnToggleDescriptions');
+    button.hidden = hasDescriptions;
+    button.textContent = hide ? 'Добавить характеристики' : 'Скрыть пустые характеристики';
+    button.setAttribute('aria-expanded', String(!hide));
+  }
+
   // Reflect document values in mirrors and derived controls without changing
   // the document itself. Editing the builder must preserve partially typed ranges.
   function syncDocumentPresentation() {
+    syncSpecificationColumns();
     if (!document.activeElement?.matches('#deliveryDaysInput, #deliveryUnitSelect')) {
       syncDeliveryBuilder();
     }
@@ -1075,6 +1096,7 @@
       if (qtyInp && !qtyInp.value.trim()) qtyInp.value = '1';
     });
     syncDocumentPresentation();
+    syncSpecificationColumns(true);
   }
 
   function updatePrefixFromDateString(str) {
@@ -2133,6 +2155,8 @@
     const priceColTitle = company.priceTitle;
     const sumColTitle = company.sumTitle;
 
+    const showDescriptions = hasSpecificationDescriptions();
+    const visibleColumns = showDescriptions ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 3, 4, 5, 6];
     const colWidths = [
       { dxa: 400 },
       { dxa: 2400 },
@@ -2142,6 +2166,7 @@
       { dxa: 1100 },
       { dxa: 1300 }
     ];
+    if (!showDescriptions) colWidths[1].dxa += colWidths[2].dxa;
 
     // Only Zakharov centers monetary data. Other two forms stay unchanged.
     const monetaryAlign = isIp && !isGlazyrin ? AlignmentType.CENTER : AlignmentType.RIGHT;
@@ -2156,19 +2181,13 @@
       })]
     });
 
+    const columnTitles = ["№", "Наименование товара", "Основные характеристики предложенного товара",
+      "Страна", "Кол-во", priceColTitle, sumColTitle];
     const tableRows = [
       new TableRow({
         // Show column titles once, including when only the total moves to another page.
         cantSplit: true,
-        children: [
-          makeHeaderCell("№", 0),
-          makeHeaderCell("Наименование товара", 1),
-          makeHeaderCell("Основные характеристики предложенного товара", 2),
-          makeHeaderCell("Страна", 3),
-          makeHeaderCell("Кол-во", 4),
-          makeHeaderCell(priceColTitle, 5),
-          makeHeaderCell(sumColTitle, 6)
-        ]
+        children: visibleColumns.map(idx => makeHeaderCell(columnTitles[idx], idx))
       })
     ];
 
@@ -2202,17 +2221,12 @@
         });
       };
 
+      const values = [i + 1, name, desc, country, qty, price, total];
+      const alignments = [AlignmentType.CENTER, AlignmentType.LEFT, AlignmentType.LEFT,
+        AlignmentType.CENTER, AlignmentType.CENTER, monetaryAlign, monetaryAlign];
       tableRows.push(new TableRow({
         cantSplit: false,
-        children: [
-          makeDataCell(i + 1, AlignmentType.CENTER, 0),
-          makeDataCell(name, AlignmentType.LEFT, 1),
-          makeDataCell(desc, AlignmentType.LEFT, 2),
-          makeDataCell(country, AlignmentType.CENTER, 3),
-          makeDataCell(qty, AlignmentType.CENTER, 4),
-          makeDataCell(price, monetaryAlign, 5),
-          makeDataCell(total, monetaryAlign, 6)
-        ]
+        children: visibleColumns.map(idx => makeDataCell(values[idx], alignments[idx], idx))
       }));
     });
 
@@ -2221,7 +2235,7 @@
       cantSplit: true,
       children: [
         new TableCell({
-          columnSpan: 6,
+          columnSpan: visibleColumns.length - 1,
           borders: tableBorders,
           shading: { fill: totalBgColor, type: ShadingType.CLEAR },
           verticalAlign: VerticalAlign.TOP,
@@ -2246,7 +2260,7 @@
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: tableBorders,
       layout: docxLib.TableLayoutType.FIXED,
-      columnWidths: colWidths.map(col => col.dxa),
+      columnWidths: visibleColumns.map(idx => colWidths[idx].dxa),
       rows: tableRows
     }));
 
@@ -2528,6 +2542,10 @@
     document.getElementById('companySelect')?.addEventListener('change', onCompanyChange);
     initEquipmentImport();
     document.getElementById('btnAddRow')?.addEventListener('click', addRow);
+    document.getElementById('btnToggleDescriptions')?.addEventListener('click', () => {
+      descriptionEditorOpen = document.getElementById('thDescCol').hidden;
+      syncDocumentPresentation();
+    });
     document.getElementById('btnToggleBg')?.addEventListener('click', toggleBackgroundImages);
     document.getElementById('btnClearForm')?.addEventListener('click', clearForm);
     document.getElementById('btnExportWord')?.addEventListener('click', exportToWord);
@@ -2614,6 +2632,9 @@
     });
     document.addEventListener('change', (e) => {
       if (e.target.closest('.page')) queueDocumentPresentationSync();
+    });
+    document.addEventListener('focusout', (e) => {
+      if (e.target.matches('#tableBody .col-desc')) queueDocumentPresentationSync();
     });
 
     // Авто-растягивание текстовых областей
@@ -2750,6 +2771,8 @@
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 
   window.addEventListener('beforeprint', prepareForPrint);
+  window.addEventListener('afterprint', queueDocumentPresentationSync);
+  window.matchMedia('print').addEventListener('change', queueDocumentPresentationSync);
 
   window.addEventListener('DOMContentLoaded', () => {
     bindEvents();

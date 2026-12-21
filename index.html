@@ -160,6 +160,7 @@
   <div class="editor-tools no-print">
     <div class="equipment-import-tools no-print">
       <button type="button" class="ui-button ui-button--neutral" id="btnImportEquipment">📥 Импорт из Word</button>
+      <button type="button" class="ui-button ui-button--neutral" id="btnToggleDescriptions" aria-controls="itemsTable" aria-expanded="false">Добавить характеристики</button>
       <input type="file" id="equipmentFile" accept=".docx" hidden>
       <button type="button" class="ui-button ui-button--neutral" id="btnUndoEquipmentImport" hidden>Отменить импорт</button>
       <span id="equipmentImportNotice" role="status"></span>
@@ -290,7 +291,7 @@
       <thead>
         <tr>
           <th style="width: 4%;">№</th>
-          <th style="width: 25%;">Наименование товара</th>
+          <th style="width: 25%;" id="thNameCol">Наименование товара</th>
           <th style="width: 30%;" id="thDescCol">Основные характеристики предложенного товара</th>
           <th style="width: 8%;" id="thCountryCol">Страна</th>
           <th style="width: 7%;">Кол-во</th>
@@ -434,6 +435,6 @@
 
   <!-- Скрипты логики -->
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="app.js?v=20261221-delivery-sync-2"></script>
+  <script src="app.js?v=20261221-empty-descriptions-1"></script>
 </body>
 </html>
