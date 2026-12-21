@@ -306,6 +306,25 @@
     return `${clean} ${wordsPart} ${unitStr}`;
   }
 
+  function syncDeliveryBuilder() {
+    const field = document.getElementById(isSoleProprietor() ? 'ipDeliveryTime' : 'condOooDeliveryTime');
+    const days = document.getElementById('deliveryDaysInput');
+    const unit = document.getElementById('deliveryUnitSelect');
+    const hint = document.getElementById('deliveryBuilderHint');
+    const text = field.value.trim();
+    // Read only complete numeric phrases; never replace a custom delivery clause.
+    const match = text.match(/^(\d+(?:\s*[-–—‑]\s*\d+)?)\s*(?:\([^()]*\)\s*)?(рабоч(?:ий день|их дня|их дней)|календарн(?:ый день|ых дня|ых дней)|недел(?:я|и|ь))\.?$/iu);
+    const deleted = !!field.closest('.is-deleted');
+    days.disabled = unit.disabled = deleted;
+    days.value = match ? match[1].replace(/\s/g, '').replace(/[–—‑]/g, '-') : '';
+    unit.value = match ? (match[2].toLowerCase().startsWith('рабоч') ? 'work_days'
+      : match[2].toLowerCase().startsWith('календарн') ? 'cal_days' : 'weeks') : 'work_days';
+    days.placeholder = !match && text ? 'вручную' : '5-10';
+    hint.textContent = deleted ? 'Пункт «Срок поставки» удалён из КП'
+      : !match && text ? 'Срок задан вручную в условиях КП' : '';
+    hint.hidden = !hint.textContent;
+  }
+
   function onDeliveryBuilderChange() {
     const val = document.getElementById('deliveryDaysInput').value;
     const unit = document.getElementById('deliveryUnitSelect').value;
@@ -324,6 +343,8 @@
         autoResizeTextarea(taOoo);
       }
     }
+    document.getElementById('deliveryBuilderHint').hidden = true;
+    syncDocumentPresentation();
     saveState();
   }
 
@@ -716,6 +737,7 @@
     const deliveryLabel = document.querySelector('#deliverySelectIp')?.closest('.ip-term-row')?.querySelector('.ip-term-label');
     if (deliveryLabel) deliveryLabel.textContent = isGlazyrin ? 'Место и способ поставки' : 'Доставка';
     renderedCompany = comp;
+    syncDeliveryBuilder();
 
     document.getElementById('headOoo').style.display = isIp ? 'none' : 'table';
     document.getElementById('headIp').style.display = isIp ? (isGlazyrin ? 'grid' : 'block') : 'none';
@@ -1531,6 +1553,7 @@
     calculateMargin();
     recalc();
     updateDocumentTitle();
+    syncDeliveryBuilder();
     saveState();
   }
 
@@ -1591,8 +1614,6 @@
           document.getElementById('deliverySelectOoo').value,
           document.getElementById('condOooWarranty').value
         ],
-        deliveryDaysInput: document.getElementById('deliveryDaysInput')?.value || '5-10',
-        deliveryUnitSelect: document.getElementById('deliveryUnitSelect')?.value || 'work_days',
         customConds: customConds,
         customCondsIp: customCondsIp,
         deletedStandardConditionsByCompany,
@@ -1671,9 +1692,6 @@
         document.getElementById('deliverySelectOoo').value = DEFAULT_DELIVERY_TYPE_OOO;
         document.getElementById('condOooWarranty').value = DEFAULT_WARRANTY_OOO;
       }
-
-      if (state.deliveryDaysInput) document.getElementById('deliveryDaysInput').value = state.deliveryDaysInput;
-      if (state.deliveryUnitSelect) document.getElementById('deliveryUnitSelect').value = state.deliveryUnitSelect;
 
       document.querySelectorAll('#condOooTbody tr.custom-cond-row').forEach(tr => tr.remove());
       if (state.customConds && state.customConds.length > 0) {
@@ -2557,6 +2575,9 @@
     // Конструктор срока поставки
     document.getElementById('deliveryDaysInput')?.addEventListener('input', onDeliveryBuilderChange);
     document.getElementById('deliveryUnitSelect')?.addEventListener('change', onDeliveryBuilderChange);
+    ['condOooDeliveryTime', 'ipDeliveryTime'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', syncDeliveryBuilder);
+    });
 
     // Условия ООО
     ['condOooDeliveryTime', 'condOooPay', 'condOooWarranty'].forEach(id => {
@@ -2665,6 +2686,7 @@
     condIpBox?.addEventListener('input', (e) => {
       if (!e.target.matches('.ip-standard-value-editor')) return;
       document.getElementById('ipDeliveryTime').value = readInlineConditionEditor(e.target);
+      syncDeliveryBuilder();
       saveState();
     });
     condIpBox?.addEventListener('click', (e) => {
@@ -2674,6 +2696,7 @@
       if (!row) return;
       row.classList.add('is-deleted');
       renumberGlazyrinConditions();
+      syncDeliveryBuilder();
       saveState();
     });
 
