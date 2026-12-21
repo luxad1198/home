@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from pypdf import PdfReader
+import fitz
 
 ROOT = Path('artifacts/description-columns')
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -20,7 +21,7 @@ def text(element):
     return ''.join(node.text or '' for node in element.iter(W + 't'))
 
 
-def check_pdf(file, company, full):
+def check_pdf(file, company, full, names):
     reader = PdfReader(file, strict=True)
     assert len(reader.pages) >= 2, f'{file}: long fixture must span pages'
     for page in reader.pages:
@@ -31,7 +32,16 @@ def check_pdf(file, company, full):
     for index in range(1, 5):
         for marker in (f'NAME-{company}-{index}', f'END-{company}-{index}'):
             assert marker in output, f'{file}: clipped product name {marker}'
-    assert output.count(compact('Компьютер в комплекте с монитором')) == 32, f'{file}: lost product-name text'
+    # Row text can continue on another page while extraction inserts adjacent
+    # cells/footer text between its pieces. Read the name column spatially.
+    with fitz.open(file) as document:
+        left = document[0].search_for(f'NAME-{company}-1')[0].x0 - 2
+        right = document[0].search_for('Особая комплектация' if full else 'Россия')[0].x0 - 1
+        column = ''.join(page.get_text('text', clip=fitz.Rect(left, 0, right, page.rect.height), sort=True)
+                         for page in document)
+    column = compact(re.sub(r'Страница\s*\d+\s*из\s*\d+', '', column))
+    for name in names:
+        assert compact(name) in column, f'{file}: name text clipped inside its column'
     assert '27000,00' in output, f'{file}: lost numeric grand total'
     assert ('Особаякомплектация' in output) == full
     print('OK', file, 'A4, complete long names, header, description and total')
@@ -65,6 +75,6 @@ for company in ['ooo', 'ip', 'ip-glazyrin']:
         span = rows[-1].findall(W + 'tc')[0].find('.//' + W + 'gridSpan')
         assert span.get(W + 'val') == ('6' if full else '5')
         print('OK', file, len(widths), 'columns, name widths, all product cells and exact total')
-        check_pdf(ROOT / f'{company}-{mode}.pdf', company, full)
+        check_pdf(ROOT / f'{company}-{mode}.pdf', company, full, expected['names'])
         if '--rendered' in sys.argv:
-            check_pdf(ROOT / 'word-rendered' / f'{company}-{mode}.pdf', company, full)
+            check_pdf(ROOT / 'word-rendered' / f'{company}-{mode}.pdf', company, full, expected['names'])
